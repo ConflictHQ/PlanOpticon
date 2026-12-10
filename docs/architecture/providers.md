@@ -29,7 +29,7 @@ PlanOpticon defaults to cheap, fast models for cost efficiency:
 | Chat (analysis) | Claude Haiku |
 | Transcription | Local Whisper (fallback: Whisper-1) |
 
-Use `--vision-model` and `--chat-model` to override with more capable models when needed (e.g., `--chat-model claude-sonnet-4-20250514` for complex analysis).
+Use `--vision-model` and `--chat-model` to override with more capable models when needed (e.g., `--chat-model sonnet` for complex analysis).
 
 ## Ollama (offline mode)
 
@@ -86,7 +86,7 @@ Ollama acts as the last-resort fallback -- if no cloud API keys are set but Olla
 ```python
 pm = ProviderManager(
     vision_model="gpt-4o",
-    chat_model="claude-sonnet-4-20250514",
+    chat_model="sonnet",
     provider="openai",  # Force a specific provider
 )
 

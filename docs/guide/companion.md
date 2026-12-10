@@ -291,8 +291,8 @@ planopticon> /model
 Current model: default
 Usage: /model MODEL_NAME
 
-planopticon> /model claude-sonnet-4-20250514
-Switched to model: claude-sonnet-4-20250514
+planopticon> /model sonnet
+Switched to model: sonnet
 ```
 
 Switching the model reinitialises both the provider manager and the planning agent.
@@ -493,8 +493,8 @@ Based on the knowledge graph, the sprint review covered several key decisions:
 planopticon> /provider anthropic
 Switched to provider: anthropic
 
-planopticon> /model claude-sonnet-4-20250514
-Switched to model: claude-sonnet-4-20250514
+planopticon> /model sonnet
+Switched to model: sonnet
 
 planopticon> /plan
 --- Project Plan (project_plan) ---
