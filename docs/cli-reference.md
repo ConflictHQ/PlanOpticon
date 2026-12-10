@@ -136,7 +136,7 @@ planopticon companion
 planopticon companion --kb ./my-kb
 
 # Use a specific provider
-planopticon companion --kb ./kb --provider anthropic --chat-model claude-sonnet-4-20250514
+planopticon companion --kb ./kb --provider anthropic --chat-model sonnet
 ```
 
 ---

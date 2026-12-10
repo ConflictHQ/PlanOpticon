@@ -59,11 +59,11 @@ def _accepts_speaker_hints(provider: BaseProvider) -> bool:
 _VISION_PREFERENCES = [
     ("gemini", "gemini-2.5-flash"),
     ("openai", "gpt-4o-mini"),
-    ("anthropic", "claude-haiku-4-5-20251001"),
+    ("anthropic", "haiku"),
 ]
 
 _CHAT_PREFERENCES = [
-    ("anthropic", "claude-haiku-4-5-20251001"),
+    ("anthropic", "haiku"),
     ("openai", "gpt-4o-mini"),
     ("gemini", "gemini-2.5-flash"),
 ]

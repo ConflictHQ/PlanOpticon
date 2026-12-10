@@ -23,9 +23,27 @@ def _provider():
     return provider, client
 
 
+def _listed(mid, created_at):
+    m = MagicMock()
+    m.id = mid
+    m.created_at = created_at
+    return m
+
+
+# What the Models API lists; the newest model in each tier is the default.
+LISTED = [
+    _listed("claude-haiku-4-5-20251001", "2025-10-15"),
+    _listed("claude-haiku-5-5", "2026-10-07"),
+    _listed("claude-sonnet-5", "2026-06-29"),
+    _listed("claude-sonnet-5-5", "2026-09-28"),
+    _listed("claude-opus-5-5", "2026-09-21"),
+]
+
+
 def _message_response(text, input_tokens=8, output_tokens=16):
     resp = MagicMock()
     block = MagicMock()
+    block.type = "text"
     block.text = text
     resp.content = [block]
     resp.usage.input_tokens = input_tokens
@@ -51,13 +69,15 @@ class TestConstruction:
 class TestChat:
     def test_chat_returns_text_and_usage(self):
         provider, client = _provider()
+        client.models.list.return_value = LISTED
         client.messages.create.return_value = _message_response("hi there", 8, 20)
 
         out = provider.chat([{"role": "user", "content": "hi"}])
         assert out == "hi there"
         assert provider._last_usage == {"input_tokens": 8, "output_tokens": 20}
         kwargs = client.messages.create.call_args.kwargs
-        assert kwargs["model"] == "claude-haiku-4-5-20251001"  # default
+        assert kwargs["model"] == "claude-haiku-5-5"  # default: newest haiku
+        assert "temperature" not in kwargs  # current models reject it
         assert "system" not in kwargs  # no system message supplied
 
     def test_chat_hoists_system_messages_to_top_level(self):
@@ -79,9 +99,42 @@ class TestChat:
         assert kwargs["model"] == "claude-sonnet-4-5-20250929"
 
 
+class TestModelTiers:
+    def test_tier_name_resolves_to_newest_model_and_is_cached(self):
+        provider, client = _provider()
+        client.models.list.return_value = LISTED
+        assert provider._resolve_model("sonnet") == "claude-sonnet-5-5"
+        assert provider._resolve_model("opus") == "claude-opus-5-5"
+        assert provider._resolve_model("sonnet") == "claude-sonnet-5-5"
+        assert client.models.list.call_count == 2  # one listing per tier
+
+    def test_explicit_model_id_is_kept(self):
+        provider, client = _provider()
+        assert provider._resolve_model("claude-sonnet-5") == "claude-sonnet-5"
+        client.models.list.assert_not_called()
+
+    def test_tier_with_no_listed_model_raises(self):
+        provider, client = _provider()
+        client.models.list.return_value = []
+        with pytest.raises(RuntimeError, match="no opus model"):
+            provider._resolve_model("opus")
+
+    def test_text_skips_thinking_blocks(self):
+        provider, client = _provider()
+        thinking = MagicMock()
+        thinking.type = "thinking"
+        resp = _message_response("answer")
+        resp.content.insert(0, thinking)
+        client.messages.create.return_value = resp
+        assert (
+            provider.chat([{"role": "user", "content": "q"}], model="claude-sonnet-5") == "answer"
+        )
+
+
 class TestAnalyzeImage:
     def test_analyze_image_builds_base64_block(self):
         provider, client = _provider()
+        client.models.list.return_value = LISTED
         client.messages.create.return_value = _message_response("a diagram", 120, 4)
 
         out = provider.analyze_image(b"\x89PNGdata", "describe")

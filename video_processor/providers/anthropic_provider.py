@@ -14,6 +14,9 @@ from video_processor.providers.base import BaseProvider, ModelInfo, ProviderRegi
 load_dotenv()
 logger = logging.getLogger(__name__)
 
+# Model tiers, low to high. A tier name stands for the newest model in it.
+TIERS = ("haiku", "sonnet", "opus")
+
 
 class AnthropicProvider(BaseProvider):
     """Anthropic Claude API provider."""
@@ -25,6 +28,29 @@ class AnthropicProvider(BaseProvider):
         if not self.api_key:
             raise ValueError("ANTHROPIC_API_KEY not set")
         self.client = anthropic.Anthropic(api_key=self.api_key)
+        self._tier_models: dict[str, str] = {}
+
+    def _resolve_model(self, model: Optional[str]) -> str:
+        """Turn a tier name (or no model) into the newest model in that tier.
+
+        No model id is hardcoded, so a model retirement needs no code change.
+        An explicit model id is returned as given.
+        """
+        tier = model or "haiku"
+        if tier not in TIERS:
+            return tier
+        if tier not in self._tier_models:
+            prefix = f"claude-{tier}-"
+            candidates = [m for m in self.client.models.list(limit=1000) if m.id.startswith(prefix)]
+            if not candidates:
+                raise RuntimeError(f"Anthropic lists no {tier} model")
+            self._tier_models[tier] = max(candidates, key=lambda m: m.created_at).id
+        return self._tier_models[tier]
+
+    @staticmethod
+    def _text(response) -> str:
+        """Text of a response; current models can return thinking blocks first."""
+        return "".join(b.text for b in response.content if b.type == "text")
 
     def chat(
         self,
@@ -33,7 +59,7 @@ class AnthropicProvider(BaseProvider):
         temperature: float = 0.7,
         model: Optional[str] = None,
     ) -> str:
-        model = model or "claude-haiku-4-5-20251001"
+        model = self._resolve_model(model)
 
         # Anthropic requires system messages as a top-level parameter
         system_parts = []
@@ -48,8 +74,7 @@ class AnthropicProvider(BaseProvider):
             "model": model,
             "messages": chat_messages,
             "max_tokens": max_tokens,
-            "temperature": temperature,
-        }
+        }  # temperature is not sent: current Claude models reject non-default values
         if system_parts:
             kwargs["system"] = "\n\n".join(system_parts)
 
@@ -58,7 +83,7 @@ class AnthropicProvider(BaseProvider):
             "input_tokens": getattr(response.usage, "input_tokens", 0),
             "output_tokens": getattr(response.usage, "output_tokens", 0),
         }
-        return response.content[0].text
+        return self._text(response)
 
     def analyze_image(
         self,
@@ -67,7 +92,7 @@ class AnthropicProvider(BaseProvider):
         max_tokens: int = 4096,
         model: Optional[str] = None,
     ) -> str:
-        model = model or "claude-haiku-4-5-20251001"
+        model = self._resolve_model(model)
         b64 = base64.b64encode(image_bytes).decode()
         response = self.client.messages.create(
             model=model,
@@ -93,7 +118,7 @@ class AnthropicProvider(BaseProvider):
             "input_tokens": getattr(response.usage, "input_tokens", 0),
             "output_tokens": getattr(response.usage, "output_tokens", 0),
         }
-        return response.content[0].text
+        return self._text(response)
 
     def transcribe_audio(
         self,
@@ -130,10 +155,10 @@ ProviderRegistry.register(
     name="anthropic",
     provider_class=AnthropicProvider,
     env_var="ANTHROPIC_API_KEY",
-    model_prefixes=["claude-"],
+    model_prefixes=["claude-", *TIERS],
     default_models={
-        "chat": "claude-haiku-4-5-20251001",
-        "vision": "claude-haiku-4-5-20251001",
+        "chat": "haiku",
+        "vision": "haiku",
         "audio": "",
     },
 )
